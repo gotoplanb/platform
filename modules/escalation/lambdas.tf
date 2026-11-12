@@ -61,7 +61,16 @@ resource "aws_iam_role_policy" "lambda_secrets" {
   })
 }
 
+# Flag reads (ADR-003): services.escalate/resolve evaluate flags (paging_enabled, handoff_brief)
+# inside the commit Lambda, so the Lambda needs the same AppConfig read path the app's sidecar
+# gives ECS — the AWS AppConfig Lambda extension serves localhost:2772 (watch#57).
+resource "aws_iam_role_policy_attachment" "lambda_appconfig" {
+  role       = aws_iam_role.lambda.name
+  policy_arn = var.appconfig_read_policy_arn
+}
+
 locals {
+  appconfig_path = "/applications/${var.appconfig_application_name}/environments/${var.appconfig_environment_name}/configurations/${var.appconfig_profile_name}"
   lambda_env = {
     DJANGO_SETTINGS_MODULE = "config.settings"
     POSTGRES_HOST          = var.db_address
@@ -71,8 +80,13 @@ locals {
     DB_MASTER_SECRET_ARN   = var.db_master_secret_arn
     DJANGO_SECRET_KEY_ARN  = var.django_secret_key_param_arn
     AWS_REGION_NAME        = var.region
-    # Engine writes go straight to Postgres; flags/cache aren't needed in the Lambda path.
-    FLAGS_PROVIDER = "memory"
+    # Flags via the AppConfig extension layer (same provider + names as the app task).
+    FLAGS_PROVIDER                        = "appconfig"
+    APPCONFIG_AGENT_URL                   = "http://localhost:2772"
+    APPCONFIG_APPLICATION                 = var.appconfig_application_name
+    APPCONFIG_ENVIRONMENT                 = var.appconfig_environment_name
+    APPCONFIG_PROFILE                     = var.appconfig_profile_name
+    AWS_APPCONFIG_EXTENSION_PREFETCH_LIST = local.appconfig_path
   }
 }
 
@@ -96,6 +110,7 @@ resource "aws_lambda_function" "record_token" {
   memory_size   = var.lambda_memory
   timeout       = var.lambda_timeout
 
+  layers           = [var.appconfig_extension_layer_arn]
   filename         = data.archive_file.placeholder.output_path
   source_code_hash = data.archive_file.placeholder.output_base64sha256
 
@@ -108,7 +123,7 @@ resource "aws_lambda_function" "record_token" {
     variables = local.lambda_env
   }
 
-  depends_on = [aws_cloudwatch_log_group.record_token, aws_iam_role_policy_attachment.lambda_vpc]
+  depends_on = [aws_cloudwatch_log_group.record_token, aws_iam_role_policy_attachment.lambda_vpc, aws_iam_role_policy_attachment.lambda_appconfig]
 
   # The pipeline (#10) ships the real Django-bundled package; don't revert it.
   lifecycle {
@@ -126,6 +141,7 @@ resource "aws_lambda_function" "commit" {
   memory_size   = var.lambda_memory
   timeout       = var.lambda_timeout
 
+  layers           = [var.appconfig_extension_layer_arn]
   filename         = data.archive_file.placeholder.output_path
   source_code_hash = data.archive_file.placeholder.output_base64sha256
 
@@ -138,7 +154,7 @@ resource "aws_lambda_function" "commit" {
     variables = local.lambda_env
   }
 
-  depends_on = [aws_cloudwatch_log_group.commit, aws_iam_role_policy_attachment.lambda_vpc]
+  depends_on = [aws_cloudwatch_log_group.commit, aws_iam_role_policy_attachment.lambda_vpc, aws_iam_role_policy_attachment.lambda_appconfig]
 
   lifecycle {
     ignore_changes = [filename, source_code_hash, handler, runtime]

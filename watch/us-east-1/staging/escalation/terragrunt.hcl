@@ -37,6 +37,10 @@ dependency "config" {
   config_path = "../config"
   mock_outputs = {
     django_secret_key_param_arn = "arn:aws:ssm:us-east-1:000000000000:parameter/mock-django"
+    appconfig_application_name  = "watch-staging"
+    appconfig_environment_name  = "staging"
+    appconfig_profile_name      = "flags"
+    appconfig_read_policy_arn   = "arn:aws:iam::000000000000:policy/mock-appconfig"
   }
   mock_outputs_allowed_terraform_commands = ["validate", "plan", "destroy"]
 }
@@ -61,6 +65,12 @@ inputs = {
   db_kms_key_arn       = dependency.data.outputs.kms_key_arn
 
   django_secret_key_param_arn = dependency.config.outputs.django_secret_key_param_arn
+
+  # Flag reads in the Lambdas (watch#57) — same AppConfig profile the app task reads.
+  appconfig_application_name = dependency.config.outputs.appconfig_application_name
+  appconfig_environment_name = dependency.config.outputs.appconfig_environment_name
+  appconfig_profile_name     = dependency.config.outputs.appconfig_profile_name
+  appconfig_read_policy_arn  = dependency.config.outputs.appconfig_read_policy_arn
 
   tags = { env = local.env.env }
 }

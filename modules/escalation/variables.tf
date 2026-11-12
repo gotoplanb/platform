@@ -82,3 +82,34 @@ variable "permissions_boundary" {
   type        = string
   default     = ""
 }
+
+# ---- AppConfig flag reads (watch#57) ------------------------------------------
+
+variable "appconfig_application_name" {
+  description = "AppConfig application name (from the config stack)."
+  type        = string
+}
+
+variable "appconfig_environment_name" {
+  description = "AppConfig environment name (from the config stack)."
+  type        = string
+}
+
+variable "appconfig_profile_name" {
+  description = "AppConfig configuration profile name (from the config stack)."
+  type        = string
+}
+
+variable "appconfig_read_policy_arn" {
+  description = "IAM policy granting StartConfigurationSession/GetLatestConfiguration on this app's flag profile (config stack output)."
+  type        = string
+}
+
+# AWS publishes the extension per region from a region-specific account; this default is
+# us-east-1 x86_64. Pinned (not "latest") so a deploy never silently changes the extension.
+# Versions: aws lambda get-layer-version-by-arn --arn ...:AWS-AppConfig-Extension:<n>
+variable "appconfig_extension_layer_arn" {
+  description = "AWS AppConfig Lambda extension layer ARN for this region/arch."
+  type        = string
+  default     = "arn:aws:lambda:us-east-1:027255383542:layer:AWS-AppConfig-Extension:355"
+}
