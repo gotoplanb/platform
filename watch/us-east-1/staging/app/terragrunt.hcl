@@ -85,6 +85,7 @@ inputs = {
   private_networking   = local.env.private_networking
   image_repository_url = dependency.ecr.outputs.repository_url
   app_hostname         = "watch-stg.davestanton.com" # HTTPS :443 + CSRF/secure cookies (#34)
+  status_page_url      = "https://status-stg.davestanton.com"
   certificate_arn      = dependency.cert.outputs.certificate_arn
 
   vpc_id             = dependency.network.outputs.vpc_id

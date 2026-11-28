@@ -215,6 +215,12 @@ variable "app_hostname" {
   default     = ""
 }
 
+variable "status_page_url" {
+  description = "This deployment's public status page (WATCH_STATUS_PAGE_URL), linked from the app's landing page. Empty hides the link."
+  type        = string
+  default     = ""
+}
+
 variable "certificate_arn" {
   description = "ACM cert ARN for the :443 listener. If set, used directly (from a cert stack, #34); otherwise the cert is looked up by app_hostname. Prod leaves this empty (cert kept + found by lookup)."
   type        = string

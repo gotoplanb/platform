@@ -75,6 +75,7 @@ locals {
     { name = "WATCH_QUEUE_URL", value = var.enable_worker ? aws_sqs_queue.jobs[0].url : "" },
     { name = "TRACE_STORE_PROVIDER", value = var.trace_store_provider },
     { name = "TEMPO_QUERY_URL", value = var.tempo_query_url },
+    { name = "WATCH_STATUS_PAGE_URL", value = var.status_page_url },
     ], var.app_hostname != "" ? [
     # HTTPS (#13): trust the public origin for CSRF + secure cookies behind the ALB.
     { name = "CSRF_TRUSTED_ORIGINS", value = "https://${var.app_hostname}" },
