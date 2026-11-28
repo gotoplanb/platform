@@ -38,7 +38,7 @@ This file is the "things that cost us an hour" list — read it before the next 
   to stand up the new `:80` listener while the old one still holds the port. Splitting
   into a redirect listener resolved it once the failed apply had freed `:80`.
 - **`waitForTaskToken` must set `ResultPath` (`$.decision`)** or the task output replaces
-  the whole state and wipes `incidentId` for later tiers (ADR-007).
+  the whole state and wipes `caseId` for later tiers (ADR-007).
 
 ## DNS/cert stacks (ACM + Cloudflare)
 - **The cert must be its own stack, applied before the app.** The app looks up / consumes the

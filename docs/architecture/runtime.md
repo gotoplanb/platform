@@ -90,7 +90,7 @@ retry while OPEN is a no-op, and a re-fire after RESOLVED opens a fresh incident
   via `$.decision.actor` (timeouts use `system:auto-escalation`). The API only does
   `SendTaskSuccess`. Locally, `ESCALATION_LOCAL_MODE=1` short-circuits to direct `services` calls.
 - ASL gotcha: the `waitForTaskToken` tasks set `ResultPath` (`$.decision`) so the task output
-  doesn't wipe `incidentId` for later tiers.
+  doesn't wipe `caseId` for later tiers.
 
 This is why the smoke test's "escalate right after create" must retry: the token is registered a
 beat after the execution starts (see [delivery](delivery.md) → gates).
