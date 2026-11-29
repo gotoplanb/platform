@@ -76,3 +76,9 @@ output "worker_service_name" {
 output "worker_task_role_arn" {
   value = var.enable_worker ? aws_iam_role.worker_task[0].arn : null
 }
+
+# Operations loop (watch ADR-074); null when disabled. Deployed by the pipeline with the worker's
+# imagedefinitions file (same container name, same image), under the app's task role.
+output "operations_service_name" {
+  value = var.enable_operations ? aws_ecs_service.operations[0].name : null
+}

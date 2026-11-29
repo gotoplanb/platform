@@ -170,6 +170,8 @@
         "codedeploy:DeleteDeploymentGroup",
         "codedeploy:CreateDeployment",
         "codedeploy:StopDeployment",
+        "codedeploy:CreateDeploymentConfig",
+        "codedeploy:DeleteDeploymentConfig",
         "codedeploy:TagResource",
         "codedeploy:UntagResource",
         "codestar-connections:CreateConnection",

@@ -23,6 +23,15 @@ inputs = {
     auto_route_on_escalation = true
     devops_agent             = "off"
     handoff_brief            = true # ADR-040/042: reserve+fill the tier handoff card (on locally; must mirror in the cloud)
+    # Staging mirrors the local flag set (watch local/flags) so the smoke suite exercises the same
+    # paths. Safe here: WATCH_DELIVERY_MODE is local, so an auto-send lands in the outbox, not email.
+    # Prod leaves these at their defaults (off) until each is chosen (ADR-051).
+    rca_ai_draft          = true
+    check_incident_bridge = true
+    cadence_t1_nudge      = true
+    cadence_t2_digest     = true
+    update_email_drafts   = true
+    update_email_autosend = true
   }
 
   tags = { env = local.env.env }

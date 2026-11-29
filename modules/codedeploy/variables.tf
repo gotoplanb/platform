@@ -8,6 +8,25 @@ variable "deploy_config_name" {
   default = "CodeDeployDefault.ECSLinear10PercentEvery1Minutes"
 }
 
+# A two-step canary instead of deploy_config_name (staging): shift canary_percentage of traffic, hold
+# canary_interval_minutes with the rollback alarms watching, then shift the rest. Still a real weighted
+# split, so staging proves the mechanism prod relies on, in a few minutes instead of ten. null = use
+# deploy_config_name.
+variable "canary_percentage" {
+  type    = number
+  default = null
+}
+variable "canary_interval_minutes" {
+  type    = number
+  default = 1
+}
+
+# How long the old (blue) task set is kept after a successful shift, for an instant rollback.
+variable "termination_wait_minutes" {
+  type    = number
+  default = 5
+}
+
 variable "cluster_name" {
   type = string
 }

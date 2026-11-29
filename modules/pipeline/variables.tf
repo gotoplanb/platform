@@ -91,6 +91,8 @@ variable "staging" {
     worker_service_name = optional(string, "")
     # The worker's own task role (ADR-025). Distinct from the app's, so it needs its own PassRole.
     worker_task_role_arn = optional(string, "")
+    # The operations loop (watch ADR-074): same image, the app's task role; "" = no deploy action.
+    operations_service_name = optional(string, "")
   })
 }
 
@@ -114,7 +116,15 @@ variable "prod" {
     worker_service_name = optional(string, "")
     # The worker's own task role (ADR-025). Distinct from the app's, so it needs its own PassRole.
     worker_task_role_arn = optional(string, "")
+    # The operations loop (watch ADR-074): same image, the app's task role; "" = no deploy action.
+    operations_service_name = optional(string, "")
   })
+}
+
+variable "staging_canary_percentage" {
+  description = "Staging's two-step canary (null = use deploy_config_name)."
+  type        = number
+  default     = 50
 }
 
 variable "deploy_config_name" {

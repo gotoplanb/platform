@@ -249,6 +249,13 @@ variable "worker_desired_count" {
   default     = 1
 }
 
+# ---- Operations loop (watch ADR-074, watch#81) --------------------------------
+variable "enable_operations" {
+  description = "Run the operations_tick --loop ECS service (assessment automation, diagnostics, deadlines, cadence)."
+  type        = bool
+  default     = true
+}
+
 # Cloud-mode toggles (ADR-022/023/025). Default matches the app's own defaults (local/synchronous);
 # set false to enqueue to SQS for the worker to drain.
 variable "checks_local_mode" {

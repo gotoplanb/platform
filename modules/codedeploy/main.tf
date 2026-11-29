@@ -33,11 +33,25 @@ resource "aws_codedeploy_app" "this" {
   tags             = var.tags
 }
 
+resource "aws_codedeploy_deployment_config" "canary" {
+  count                  = var.canary_percentage == null ? 0 : 1
+  deployment_config_name = "${var.name}-canary-${var.canary_percentage}pct-${var.canary_interval_minutes}min"
+  compute_platform       = "ECS"
+
+  traffic_routing_config {
+    type = "TimeBasedCanary"
+    time_based_canary {
+      percentage = var.canary_percentage
+      interval   = var.canary_interval_minutes
+    }
+  }
+}
+
 resource "aws_codedeploy_deployment_group" "this" {
   app_name               = aws_codedeploy_app.this.name
   deployment_group_name  = var.name
   service_role_arn       = aws_iam_role.this.arn
-  deployment_config_name = var.deploy_config_name
+  deployment_config_name = var.canary_percentage == null ? var.deploy_config_name : aws_codedeploy_deployment_config.canary[0].deployment_config_name
 
   deployment_style {
     deployment_type   = "BLUE_GREEN"
@@ -55,7 +69,7 @@ resource "aws_codedeploy_deployment_group" "this" {
     }
     terminate_blue_instances_on_deployment_success {
       action                           = "TERMINATE"
-      termination_wait_time_in_minutes = 5
+      termination_wait_time_in_minutes = var.termination_wait_minutes
     }
   }
 

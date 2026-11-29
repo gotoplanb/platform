@@ -178,6 +178,27 @@ resource "aws_codepipeline" "this" {
       }
     }
 
+    # The operations loop (watch ADR-074), same digest. It reuses the worker's imagedefinitions file:
+    # the same container name and image, only the task definition's command differs. run_order 2,
+    # behind the app and its migration hook, like the worker.
+    dynamic "action" {
+      for_each = var.staging.operations_service_name != "" ? [1] : []
+      content {
+        name            = "DeployStagingOperations"
+        category        = "Deploy"
+        owner           = "AWS"
+        provider        = "ECS"
+        version         = "1"
+        input_artifacts = ["build"]
+        run_order       = 2
+        configuration = {
+          ClusterName = var.staging.cluster_name
+          ServiceName = var.staging.operations_service_name
+          FileName    = "imagedefinitions-staging-worker.json"
+        }
+      }
+    }
+
     # And only NOW promote the Lambdas (platform#62) — run_order 3, behind the app, therefore behind
     # the migration hook. Build used to do this, which meant new Lambda code met an unmigrated schema
     # and deadlocked the deploy gate that would have migrated it.
@@ -277,6 +298,28 @@ resource "aws_codepipeline" "this" {
         configuration = {
           ClusterName = var.prod.cluster_name
           ServiceName = var.prod.worker_service_name
+          FileName    = "imagedefinitions-prod-worker.json"
+        }
+      }
+    }
+
+    # The operations loop (watch ADR-074), same digest. It reuses the worker's imagedefinitions file:
+    # the same container name and image, only the task definition's command differs. run_order 2,
+    # behind the app and its migration hook, like the worker.
+    dynamic "action" {
+      for_each = var.prod.operations_service_name != "" ? [1] : []
+      content {
+        name            = "DeployProdOperations"
+        category        = "Deploy"
+        owner           = "AWS"
+        provider        = "ECS"
+        version         = "1"
+        input_artifacts = ["build"]
+        run_order       = 2
+        role_arn        = var.prod_deploy_role_arn != "" ? var.prod_deploy_role_arn : null
+        configuration = {
+          ClusterName = var.prod.cluster_name
+          ServiceName = var.prod.operations_service_name
           FileName    = "imagedefinitions-prod-worker.json"
         }
       }

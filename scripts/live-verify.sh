@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Read-only smoke check that a finished estate is actually serving: per env, the app (and worker,
-# when enabled) ECS services are running and the public API answers healthy. Run automatically at
+# Read-only smoke check that a finished estate is actually serving: per env, the app (and the worker
+# and operations loop, when enabled) ECS services are running and the public API answers healthy. Run automatically at
 # the tail of live-finish.sh, or standalone (`make live-verify`). Non-mutating — never fires a
 # check/incident (that would start an escalation execution); just describes + curls.
 #
@@ -24,6 +24,41 @@ case "${1:-both}" in
   *) echo "usage: live-verify.sh [both|staging|prod]" >&2; exit 2 ;;
 esac
 
+# A long-running service (no ALB) is alive only if its task SURVIVES: task age >= 60s on a real image.
+# Uses the caller's env, name, cluster and app_ok.
+check_long_runner() {
+  local kind="$1" line="$2" img r age
+  if [ -z "$line" ]; then echo "  · $kind service not enabled (skip)"; return; fi
+  img=$( xacct_assume "$(xacct_account_for "$env")" >/dev/null 2>&1
+    export AWS_DEFAULT_REGION="$REGION"
+    td=$(aws ecs describe-services --cluster "$cluster" --services "$name-$kind" \
+           --query 'services[0].taskDefinition' --output text 2>/dev/null)
+    aws ecs describe-task-definition --task-definition "$td" \
+      --query 'taskDefinition.containerDefinitions[0].image' --output text 2>/dev/null )
+  case "$img" in *:bootstrap)
+    # Still on the placeholder image => not promoted yet. After `make live`, prod sits here until the
+    # approval gate is cleared: not-yet-deployed, not a crash loop, so don't fail on it.
+    echo "  · $kind service on :bootstrap — not promoted yet (skip; approve prod to deploy)"; return ;;
+  esac
+  r="${line%%/*}"
+  age=$( xacct_assume "$(xacct_account_for "$env")" >/dev/null 2>&1
+    export AWS_DEFAULT_REGION="$REGION"
+    t=$(aws ecs list-tasks --cluster "$cluster" --family "$name-$kind" --desired-status RUNNING \
+          --query 'taskArns[0]' --output text 2>/dev/null)
+    [ -z "$t" ] || [ "$t" = "None" ] && { echo 0; exit 0; }
+    started=$(aws ecs describe-tasks --cluster "$cluster" --tasks "$t" \
+                --query 'tasks[0].startedAt' --output text 2>/dev/null)
+    [ -z "$started" ] || [ "$started" = "None" ] && { echo 0; exit 0; }
+    python3 -c "import sys,datetime; s=datetime.datetime.fromisoformat('$started'); print(int((datetime.datetime.now(datetime.timezone.utc)-s).total_seconds()))" 2>/dev/null || echo 0 )
+  if [ "$r" -ge 1 ] && [ "${age:-0}" -ge 60 ]; then
+    echo "  ✓ $kind service $line (alive ${age}s on a real image — not restarting)"
+  else
+    echo "  ✗ $kind service $line (task age ${age:-0}s — on a real image but not surviving;"
+    echo "    a crash-looping $kind reports a healthy count between restarts. It must SURVIVE.)"
+    app_ok=0
+  fi
+}
+
 rc=0
 for env in "${ENVS[@]}"; do
   echo "── verify $env ──"
@@ -41,17 +76,11 @@ for env in "${ENVS[@]}"; do
   # dead. The robust signal is TASK AGE: a crash-looping task is always a few seconds into its next
   # doomed attempt, so it never gets old. (rolloutState is NOT usable here — the app is CodeDeploy
   # blue/green, which reports rolloutState=None by design; only native-ECS services fill it in.)
-  worker_img=$( xacct_assume "$(xacct_account_for "$env")" >/dev/null 2>&1
-    export AWS_DEFAULT_REGION="$REGION"
-    td=$(aws ecs describe-services --cluster "$cluster" --services "$name-worker" \
-           --query 'services[0].taskDefinition' --output text 2>/dev/null)
-    aws ecs describe-task-definition --task-definition "$td" \
-      --query 'taskDefinition.containerDefinitions[0].image' --output text 2>/dev/null )
   counts=$( xacct_assume "$(xacct_account_for "$env")" >/dev/null 2>&1
     export AWS_DEFAULT_REGION="$REGION"
-    aws ecs describe-services --cluster "$cluster" --services "$name" "$name-worker" \
-      --query 'services[].[serviceName,runningCount,desiredCount]' --output text 2>/dev/null )
-  app_ok=1; worker_line=""
+    aws ecs describe-services --cluster "$cluster" --services "$name" "$name-worker" "$name-operations" \
+      --query 'services[?status==`ACTIVE`].[serviceName,runningCount,desiredCount]' --output text 2>/dev/null )
+  app_ok=1; worker_line=""; operations_line=""
   while read -r svc run des; do
     [ -z "$svc" ] && continue
     case "$svc" in
@@ -59,35 +88,14 @@ for env in "${ENVS[@]}"; do
       # liveness. No rolloutState to enforce.
       "$name") { [ "${run:-0}" -ge 1 ] && echo "  ✓ app service $run/$des"; } || { echo "  ✗ app service $run/$des"; app_ok=0; } ;;
       "$name-worker") worker_line="$run/$des" ;;
+      "$name-operations") operations_line="$run/$des" ;;
     esac
   done <<< "$counts"
 
-  if [ -z "$worker_line" ]; then
-    echo "  · worker service not enabled (skip)"
-  elif case "$worker_img" in *:bootstrap) true ;; *) false ;; esac; then
-    # Still on the placeholder image => not promoted yet. After `make live`, prod sits here until the
-    # approval gate is cleared — that is not-yet-deployed, not a crash loop, so don't fail on it.
-    echo "  · worker service on :bootstrap — not promoted yet (skip; approve prod to deploy)"
-  else
-    r="${worker_line%%/*}"
-    age=$( xacct_assume "$(xacct_account_for "$env")" >/dev/null 2>&1
-      export AWS_DEFAULT_REGION="$REGION"
-      t=$(aws ecs list-tasks --cluster "$cluster" --family "$name-worker" --desired-status RUNNING \
-            --query 'taskArns[0]' --output text 2>/dev/null)
-      [ -z "$t" ] || [ "$t" = "None" ] && { echo 0; exit 0; }
-      started=$(aws ecs describe-tasks --cluster "$cluster" --tasks "$t" \
-                  --query 'tasks[0].startedAt' --output text 2>/dev/null)
-      [ -z "$started" ] || [ "$started" = "None" ] && { echo 0; exit 0; }
-      python3 -c "import sys,datetime; s=datetime.datetime.fromisoformat('$started'); print(int((datetime.datetime.now(datetime.timezone.utc)-s).total_seconds()))" 2>/dev/null || echo 0 )
-
-    if [ "$r" -ge 1 ] && [ "${age:-0}" -ge 60 ]; then
-      echo "  ✓ worker service $worker_line (alive ${age}s on a real image — not restarting)"
-    else
-      echo "  ✗ worker service $worker_line (task age ${age:-0}s — on a real image but not surviving;"
-      echo "    a crash-looping worker reports a healthy count between restarts. It must SURVIVE.)"
-      app_ok=0
-    fi
-  fi
+  # The worker (ADR-025) and the operations loop (watch ADR-074) are long-running commands with no
+  # load balancer: both get the task-age check.
+  check_long_runner worker "$worker_line"
+  check_long_runner operations "$operations_line"
 
   # Public API health (no creds needed; -k since we hit the ALB name, not the cert hostname).
   if [ -n "$alb" ]; then
